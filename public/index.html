@@ -6,20 +6,76 @@
     <title>UGNAY - Barangay Appointment & Incident Reporting System</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
     <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="ui-extras.css">
 </head>
 <body>
+
+<!-- Monochrome line icon sprite (24x24, stroke = currentColor). Used as <svg class="i"><use href="#i-name"/></svg>. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+        <symbol id="i-layers" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></symbol>
+        <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+        <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+        <symbol id="i-alert-triangle" viewBox="0 0 24 24"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+        <symbol id="i-alert-octagon" viewBox="0 0 24 24"><polygon points="7.9 2 16.1 2 22 7.9 22 16.1 16.1 22 7.9 22 2 16.1 2 7.9 7.9 2"/><path d="M12 8v4M12 16h.01"/></symbol>
+        <symbol id="i-alert-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></symbol>
+        <symbol id="i-megaphone" viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 9a4 4 0 0 1 0 6"/></symbol>
+        <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 4a4 4 0 0 1 0 8M22 21v-1a6 6 0 0 0-4-5.6"/></symbol>
+        <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></symbol>
+        <symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></symbol>
+        <symbol id="i-map" viewBox="0 0 24 24"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></symbol>
+        <symbol id="i-navigation" viewBox="0 0 24 24"><polygon points="3 11 22 2 13 21 11 13 3 11"/></symbol>
+        <symbol id="i-radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></symbol>
+        <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol>
+        <symbol id="i-camera" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></symbol>
+        <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></symbol>
+        <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
+        <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></symbol>
+        <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></symbol>
+        <symbol id="i-pause-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 15V9M14 15V9"/></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+        <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9 12l2 2 4-4"/></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+        <symbol id="i-x-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></symbol>
+        <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></symbol>
+        <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+        <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+        <symbol id="i-sliders" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></symbol>
+        <symbol id="i-rotate-ccw" viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.5 15a9 9 0 1 0 2.1-9.4L1 10"/></symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+        <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 6l-10 7L2 6"/></symbol>
+        <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></symbol>
+        <symbol id="i-user-check" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></symbol>
+        <symbol id="i-phone" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></symbol>
+        <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
+        <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M17.9 17.9A10.8 10.8 0 0 1 12 19c-7 0-11-7-11-7a19.8 19.8 0 0 1 5.1-5.9M9.9 4.2A10.4 10.4 0 0 1 12 4c7 0 11 8 11 8a19.5 19.5 0 0 1-2.2 3.2M1 1l22 22M14.1 14.1a3 3 0 1 1-4.2-4.2"/></symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+        <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L21 2M17 6l3 3M14 9l2 2"/></symbol>
+        <symbol id="i-log-out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+        <symbol id="i-truck" viewBox="0 0 24 24"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></symbol>
+        <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
+        <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M4.9 4.9l14.2 14.2"/></symbol>
+        <symbol id="i-loader" viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/></symbol>
+        <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20z"/></symbol>
+        <symbol id="i-send" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></symbol>
+        <symbol id="i-clipboard" viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></symbol>
+        <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></symbol>
+        <symbol id="i-bar-chart" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></symbol>
+        <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
+        <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></symbol>
+    </defs>
+</svg>
 
 <header>
     <div class="header-container">
         <a href="#" class="logo" onclick="goHome(); return false;" title="Return to UGNAY Home">
-            <svg viewBox="0 0 24 24">
-                <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
+            <svg class="i" aria-hidden="true"><use href="#i-layers"/></svg>
             <span>UGNAY</span>
         </a>
         <div id="headerUserControls" class="header-actions hidden">
             <span id="headerRoleBadge" class="role-badge-header">RESIDENT</span>
-            <button id="logoutBtn" class="btn btn-danger btn-sm" onclick="handleLogout()">Logout</button>
+            <button id="logoutBtn" class="btn btn-danger btn-sm" onclick="handleLogout()"><svg class="i" aria-hidden="true"><use href="#i-log-out"/></svg> Logout</button>
         </div>
     </div>
 </header>
@@ -30,6 +86,7 @@
         <div class="auth-wrapper">
             <div class="auth-card">
 
+                <!-- LOGIN -->
                 <div id="loginFormContainer">
                     <div class="auth-header">
                         <h2>Sign In to UGNAY</h2>
@@ -38,22 +95,33 @@
                     <div class="demo-accounts-box">
                         <strong>Quick Fill Demo Accounts (Password: password123):</strong>
                         <div class="demo-pill-group">
-                            <button type="button" class="demo-pill" onclick="fillDemoLogin('resident@ugnay.gov.ph')">👤 Resident</button>
-                            <button type="button" class="demo-pill" onclick="fillDemoLogin('admin@ugnay.gov.ph')">⚙️ Admin / Staff</button>
-                            <button type="button" class="demo-pill" onclick="fillDemoLogin('responder@ugnay.gov.ph')">🚑 Responder</button>
+                            <button type="button" class="demo-pill" onclick="fillDemoLogin('resident@ugnay.gov.ph')"><svg class="i" aria-hidden="true"><use href="#i-user"/></svg> Resident</button>
+                            <button type="button" class="demo-pill" onclick="fillDemoLogin('admin@ugnay.gov.ph')"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg> Admin / Staff</button>
+                            <button type="button" class="demo-pill" onclick="fillDemoLogin('responder@ugnay.gov.ph')"><svg class="i" aria-hidden="true"><use href="#i-truck"/></svg> Responder</button>
                         </div>
                     </div>
+
+                    <button type="button" class="btn btn-google hidden" data-google onclick="startGoogle('login')">
+                        <span class="g-mark" aria-hidden="true">G</span> Continue with Google
+                    </button>
+                    <div class="auth-divider hidden" data-google-divider>or</div>
+
                     <form id="loginForm" onsubmit="handleLoginSubmit(event)">
+                        <div class="id-toggle" id="loginIdentifierToggle" role="group" aria-label="Sign in with">
+                            <button type="button" class="seg active" data-kind="email" onclick="setIdentifierKind('login','email')">Email</button>
+                            <button type="button" class="seg" data-kind="phone" onclick="setIdentifierKind('login','phone')">Phone</button>
+                        </div>
                         <div class="form-group">
-                            <label for="loginEmail">Email Address</label>
-                            <input type="email" id="loginEmail" class="form-control" placeholder="resident@ugnay.gov.ph" required>
+                            <label for="loginIdentifier" id="loginIdentifierLabel">Email Address</label>
+                            <input type="text" id="loginIdentifier" class="form-control" placeholder="resident@ugnay.gov.ph" autocomplete="username" oninput="onIdentifierInput('login')" required>
                         </div>
                         <div class="form-group">
                             <label for="loginPassword">Password</label>
                             <div class="password-wrap">
                                 <input type="password" id="loginPassword" class="form-control" placeholder="••••••••" required autocomplete="current-password">
-                                <button type="button" class="pw-toggle" onclick="togglePassword('loginPassword', this)" aria-label="Show password">👁️</button>
+                                <button type="button" class="pw-toggle" onclick="togglePassword('loginPassword', this)" aria-label="Show password"><svg class="i" aria-hidden="true"><use href="#i-eye"/></svg></button>
                             </div>
+                            <div class="forgot-row"><button type="button" class="link-btn" onclick="showAuthPanel('forgot')">Forgot password?</button></div>
                         </div>
                         <button type="submit" class="btn btn-primary w-full">Sign In</button>
                     </form>
@@ -62,26 +130,40 @@
                     </div>
                 </div>
 
+                <!-- REGISTER -->
                 <div id="registerFormContainer" class="hidden">
                     <div class="auth-header">
                         <h2>Create an Account</h2>
-                        <p>Register for Barangay Digital Services</p>
+                        <p>Register with an email address or a mobile number</p>
                     </div>
+
+                    <button type="button" class="btn btn-google hidden" data-google id="regGoogleBtn" onclick="startGoogle('register')" disabled>
+                        <span class="g-mark" aria-hidden="true">G</span> Continue with Google
+                    </button>
+                    <p class="hint hidden" data-google id="regGoogleHint">Tick the Data Privacy consent below to use Google.</p>
+                    <div class="auth-divider hidden" data-google-divider>or register with email or phone</div>
+
                     <form id="registerForm" onsubmit="handleRegisterSubmit(event)">
                         <div class="form-group">
                             <label for="regFullName">Full Name / Group Identifier</label>
-                            <input type="text" id="regFullName" class="form-control" placeholder="e.g., AppDev Resident" required>
+                            <input type="text" id="regFullName" class="form-control" placeholder="e.g., AppDev Resident" maxlength="100" required>
                         </div>
                         <div class="form-group">
-                            <label for="regEmail">Email Address</label>
-                            <input type="email" id="regEmail" class="form-control" placeholder="appdev@ugnay.gov.ph" required>
+                            <div class="id-toggle" id="registerIdentifierToggle" role="group" aria-label="Register with">
+                                <button type="button" class="seg active" data-kind="email" onclick="setIdentifierKind('register','email')">Email</button>
+                                <button type="button" class="seg" data-kind="phone" onclick="setIdentifierKind('register','phone')">Phone</button>
+                            </div>
+                            <label for="regIdentifier" id="registerIdentifierLabel">Email Address</label>
+                            <input type="text" id="regIdentifier" class="form-control" placeholder="you@example.com" autocomplete="username" oninput="onIdentifierInput('register')" required>
+                            <p class="hint">Use international format for phone numbers, e.g. +63 917 123 4567. Phone-only accounts cannot reset a password by email.</p>
                         </div>
                         <div class="form-group">
                             <label for="regPassword">Password</label>
                             <div class="password-wrap">
-                                <input type="password" id="regPassword" class="form-control" placeholder="••••••••" required autocomplete="new-password">
-                                <button type="button" class="pw-toggle" onclick="togglePassword('regPassword', this)" aria-label="Show password">👁️</button>
+                                <input type="password" id="regPassword" class="form-control" placeholder="••••••••" required autocomplete="new-password" oninput="updatePwChecklist('regPassword','regPwChecklist')">
+                                <button type="button" class="pw-toggle" onclick="togglePassword('regPassword', this)" aria-label="Show password"><svg class="i" aria-hidden="true"><use href="#i-eye"/></svg></button>
                             </div>
+                            <ul id="regPwChecklist" class="pw-checklist" aria-live="polite"></ul>
                         </div>
                         <div class="form-group">
                             <label>Select Account Role</label>
@@ -93,10 +175,10 @@
                             <input type="hidden" id="selectedRole" value="Resident">
                         </div>
                         <div class="checkbox-group">
-                            <input type="checkbox" id="dpaConsent" required>
+                            <input type="checkbox" id="dpaConsent" required onchange="syncGoogleRegister()">
                             <label for="dpaConsent">I consent to the collection and processing of my personal data under the <strong>Data Privacy Act of 2012 (RA 10173)</strong> for barangay appointments and incident verification.</label>
                         </div>
-                        <div class="checkbox-group">
+                        <div class="checkbox-group" id="emailOptWrap">
                             <input type="checkbox" id="emailAdvisory">
                             <label for="emailAdvisory">Opt-in to receive barangay announcements and safety advisories via email.</label>
                         </div>
@@ -104,6 +186,47 @@
                     </form>
                     <div class="auth-switch">
                         Already have an account? <a href="#" onclick="toggleAuthForm('login'); return false;">Back to Login</a>
+                    </div>
+                </div>
+
+                <!-- FORGOT PASSWORD: request a reset link by email -->
+                <div id="forgotContainer" class="hidden">
+                    <div class="auth-header">
+                        <h2>Forgot Password</h2>
+                        <p>Enter your account email and we will send you a reset link</p>
+                    </div>
+                    <form id="forgotForm" onsubmit="requestPasswordReset(event)">
+                        <div class="form-group">
+                            <label for="forgotEmail">Email Address</label>
+                            <input type="email" id="forgotEmail" class="form-control" placeholder="you@example.com" autocomplete="username" required>
+                            <p class="hint">The link is valid for 30 minutes.</p>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-full">Send Reset Link</button>
+                    </form>
+                    <div class="auth-switch">
+                        <button type="button" class="link-btn" onclick="showAuthPanel('login')">Back to Login</button>
+                    </div>
+                </div>
+
+                <!-- RESET PASSWORD: opened from the emailed link (/#reset_token=...) -->
+                <div id="resetContainer" class="hidden">
+                    <div class="auth-header">
+                        <h2>Set a New Password</h2>
+                        <p>Choose a new password for your UGNAY account</p>
+                    </div>
+                    <form id="resetForm" onsubmit="confirmPasswordReset(event)">
+                        <div class="form-group">
+                            <label for="resetNewPassword">New Password</label>
+                            <div class="password-wrap">
+                                <input type="password" id="resetNewPassword" class="form-control" placeholder="••••••••" required autocomplete="new-password" oninput="updatePwChecklist('resetNewPassword','resetPwChecklist')">
+                                <button type="button" class="pw-toggle" onclick="togglePassword('resetNewPassword', this)" aria-label="Show password"><svg class="i" aria-hidden="true"><use href="#i-eye"/></svg></button>
+                            </div>
+                            <ul id="resetPwChecklist" class="pw-checklist" aria-live="polite"></ul>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-full">Set New Password</button>
+                    </form>
+                    <div class="auth-switch">
+                        <button type="button" class="link-btn" onclick="cancelPasswordReset()">Back to Login</button>
                     </div>
                 </div>
 
@@ -120,8 +243,8 @@
                     <p id="userGreeting">Signed in to Barangay Digital Services & Incident Reporting Portal</p>
                 </div>
                 <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                    <span style="background: rgba(255,255,255,0.16); padding: 0.45rem 0.85rem; border-radius: 8px; font-size: 0.8rem; font-weight: 600;">
-                        🇵🇭 Nationwide • Any Barangay in the Philippines
+                    <span style="background: rgba(255,255,255,0.16); padding: 0.45rem 0.85rem; border-radius: 8px; font-size: 0.8rem; font-weight: 600; display:inline-flex; align-items:center; gap:0.4rem;">
+                        <svg class="i" aria-hidden="true"><use href="#i-globe"/></svg> Nationwide • Any Barangay in the Philippines
                     </span>
                 </div>
             </div>
@@ -153,15 +276,15 @@
                     <div class="two-col-grid">
                         <div class="card">
                             <div class="card-header">
-                                <h3 class="card-title">📅 My Document Appointments</h3>
-                                <button class="btn btn-primary btn-sm" onclick="switchRoleTab('resTabBook')">+ Book New</button>
+                                <h3 class="card-title icon-title"><svg class="i" aria-hidden="true"><use href="#i-calendar"/></svg> My Document Appointments</h3>
+                                <button class="btn btn-primary btn-sm" onclick="switchRoleTab('resTabBook')"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Book New</button>
                             </div>
                             <div id="resAppointmentsList" class="record-list"></div>
                         </div>
                         <div class="card">
                             <div class="card-header">
-                                <h3 class="card-title">🚨 My Incident Reports</h3>
-                                <button class="btn btn-danger btn-sm" onclick="switchRoleTab('resTabReport')">+ Report Incident</button>
+                                <h3 class="card-title icon-title"><svg class="i" aria-hidden="true"><use href="#i-alert-octagon"/></svg> My Incident Reports</h3>
+                                <button class="btn btn-danger btn-sm" onclick="switchRoleTab('resTabReport')"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Report Incident</button>
                             </div>
                             <div id="resReportsList" class="record-list"></div>
                         </div>
@@ -171,13 +294,13 @@
                 <div id="resTabBook" class="role-tab hidden">
                     <div class="card" style="max-width: 680px; margin: 0 auto;">
                         <div class="card-header">
-                            <h3 class="card-title">📅 Schedule Barangay Appointment</h3>
+                            <h3 class="card-title icon-title"><svg class="i" aria-hidden="true"><use href="#i-calendar"/></svg> Schedule Barangay Appointment</h3>
                         </div>
                         <form onsubmit="handleBookAppointment(event)">
                             <div class="form-group">
                                 <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.4rem;">
                                     <label for="apptService" style="margin:0;">Select Barangay Service / Document</label>
-                                    <a href="#" id="manageServicesLink" class="manage-custom-link hidden" onclick="openCustomServices(); return false;">⚙️ Saved custom</a>
+                                    <a href="#" id="manageServicesLink" class="manage-custom-link hidden" onclick="openCustomServices(); return false;"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg> Saved custom</a>
                                 </div>
                                 <select id="apptService" class="form-control" onchange="handleServiceSelectChange()" required></select>
                                 <input type="text" id="apptServiceCustom" class="form-control hidden" style="margin-top:0.5rem;" placeholder="Type the service / document name you need">
@@ -203,15 +326,15 @@
                 <div id="resTabReport" class="role-tab hidden">
                     <div class="card" style="max-width: 720px; margin: 0 auto;">
                         <div class="card-header">
-                            <h3 class="card-title">🚨 Submit Incident Report</h3>
-                            <span class="ai-tag clean">🤖 Sightengine AI Photo Screening Active</span>
+                            <h3 class="card-title icon-title"><svg class="i" aria-hidden="true"><use href="#i-alert-octagon"/></svg> Submit Incident Report</h3>
+                            <span class="ai-tag clean icon-title"><svg class="i" aria-hidden="true"><use href="#i-cpu"/></svg> Sightengine AI Photo Screening Active</span>
                         </div>
                         <form onsubmit="handleSubmitIncident(event)">
                             <div class="two-col-grid">
                                 <div class="form-group">
                                     <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.4rem;">
                                         <label for="incCategory" style="margin:0;">Incident Category</label>
-                                        <a href="#" id="manageCategoriesLink" class="manage-custom-link hidden" onclick="openCustomCategories(); return false;">⚙️ Saved custom</a>
+                                        <a href="#" id="manageCategoriesLink" class="manage-custom-link hidden" onclick="openCustomCategories(); return false;"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg> Saved custom</a>
                                     </div>
                                     <select id="incCategory" class="form-control" onchange="handleCategorySelectChange()" required></select>
                                     <input type="text" id="incCategoryCustom" class="form-control hidden" style="margin-top:0.5rem;" placeholder="Type the incident category name">
@@ -231,14 +354,14 @@
                                     <div class="map-header">
                                         <span id="coordsDisplay" style="font-family: monospace; font-size: 0.8rem; font-weight: 700; color: var(--navy-blue);">Lat: 14.6507, Lng: 120.9841</span>
                                         <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-                                            <button type="button" class="btn btn-outline btn-sm" onclick="switchMapLayer()">🗺️ Switch Map</button>
-                                            <button type="button" id="gpsBtn" class="btn btn-outline btn-sm" onclick="useRealGpsPin()">📍 Use My GPS</button>
-                                            <button type="button" class="btn btn-outline btn-sm" id="trackLiveBtn" onclick="toggleLiveTracking()">🛰️ Track Live</button>
+                                            <button type="button" class="btn btn-outline btn-sm" onclick="switchMapLayer()"><svg class="i" aria-hidden="true"><use href="#i-map"/></svg> Switch Map</button>
+                                            <button type="button" id="gpsBtn" class="btn btn-outline btn-sm" onclick="useRealGpsPin()"><svg class="i" aria-hidden="true"><use href="#i-map-pin"/></svg> Use My GPS</button>
+                                            <button type="button" class="btn btn-outline btn-sm" id="trackLiveBtn" onclick="toggleLiveTracking()"><svg class="i" aria-hidden="true"><use href="#i-radio"/></svg> Track Live</button>
                                         </div>
                                     </div>
                                     <div id="incidentMap"></div>
                                     <div class="map-footer-bar">
-                                        <span id="boundaryStatusPill" class="boundary-pill neutral">📍 Tap the map, drag the pin, or use GPS</span>
+                                        <span id="boundaryStatusPill" class="boundary-pill neutral"><svg class="i" aria-hidden="true"><use href="#i-map-pin"/></svg> Tap the map, drag the pin, or use GPS</span>
                                         <span style="font-size: 0.74rem; color: var(--text-muted);">Pin anywhere in the Philippines</span>
                                     </div>
                                 </div>
@@ -253,7 +376,7 @@
                             <div class="form-group">
                                 <label>Photo Evidence Upload (Sightengine AI-generated detection)</label>
                                 <div class="photo-upload-area" onclick="document.getElementById('incPhotoInput').click()">
-                                    <div style="font-size: 1.5rem; margin-bottom: 0.25rem;">📷</div>
+                                    <div style="margin-bottom: 0.25rem;"><svg class="i" style="width:1.6rem;height:1.6rem;" aria-hidden="true"><use href="#i-camera"/></svg></div>
                                     <div style="font-weight: 700; font-size: 0.88rem; color: var(--navy-blue);">Tap to Upload or Capture Photo Evidence</div>
                                     <div style="font-size: 0.76rem; color: var(--text-muted);">Checked by Sightengine <code>genai</code> model + pHash duplicate detection</div>
                                     <input type="file" id="incPhotoInput" accept="image/*" class="hidden" onchange="handlePhotoSelected(event)">
@@ -276,7 +399,7 @@
                 <div id="resTabAdvisories" class="role-tab hidden">
                     <div class="card">
                         <div class="card-header">
-                            <h3 class="card-title">📢 Barangay Public Advisories</h3>
+                            <h3 class="card-title icon-title"><svg class="i" aria-hidden="true"><use href="#i-megaphone"/></svg> Barangay Public Advisories</h3>
                         </div>
                         <div id="resAdvisoriesList" class="record-list"></div>
                     </div>
@@ -308,10 +431,10 @@
 
                     <div class="card">
                         <div class="card-header">
-                            <h3 class="card-title">🛡️ Incident Reports & AI Photo Screening Queue</h3>
+                            <h3 class="card-title icon-title"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg> Incident Reports & AI Photo Screening Queue</h3>
                             <div style="display:flex; gap:.5rem; align-items:center; flex-wrap:wrap;">
                                 <span style="font-size: 0.78rem; color: var(--text-muted);">Sightengine flags suspicious photos; Staff make the final decision</span>
-                                <a class="btn btn-outline btn-sm" href="/api/export/reports.csv" onclick="return withAuthDownload(event, this.href)">⬇ Export CSV</a>
+                                <a class="btn btn-outline btn-sm" href="/api/export/reports.csv" onclick="return withAuthDownload(event, this.href)"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> Export CSV</a>
                             </div>
                         </div>
                         <div id="adminReportsList" class="record-list"></div>
@@ -321,8 +444,8 @@
                 <div id="admTabAppointments" class="role-tab hidden">
                     <div class="card">
                         <div class="card-header">
-                            <h3 class="card-title">📋 Barangay Document & Appointment Requests</h3>
-                            <a class="btn btn-outline btn-sm" href="/api/export/appointments.csv" onclick="return withAuthDownload(event, this.href)">⬇ Export CSV</a>
+                            <h3 class="card-title icon-title"><svg class="i" aria-hidden="true"><use href="#i-clipboard"/></svg> Barangay Document & Appointment Requests</h3>
+                            <a class="btn btn-outline btn-sm" href="/api/export/appointments.csv" onclick="return withAuthDownload(event, this.href)"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> Export CSV</a>
                         </div>
                         <div id="adminAppointmentsList" class="record-list"></div>
                     </div>
@@ -332,7 +455,7 @@
                     <div class="two-col-grid">
                         <div class="card">
                             <div class="card-header">
-                                <h3 class="card-title">📣 Publish New Barangay Advisory</h3>
+                                <h3 class="card-title icon-title"><svg class="i" aria-hidden="true"><use href="#i-megaphone"/></svg> Publish New Barangay Advisory</h3>
                             </div>
                             <form onsubmit="handlePublishAdvisory(event)">
                                 <div class="form-group">
@@ -356,7 +479,7 @@
                         </div>
                         <div class="card">
                             <div class="card-header">
-                                <h3 class="card-title">📜 Published Advisories Log</h3>
+                                <h3 class="card-title icon-title"><svg class="i" aria-hidden="true"><use href="#i-file-text"/></svg> Published Advisories Log</h3>
                             </div>
                             <div id="adminAdvisoriesList" class="record-list"></div>
                         </div>
@@ -366,7 +489,7 @@
                 <div id="admTabUsers" class="role-tab hidden">
                     <div class="card">
                         <div class="card-header">
-                            <h3 class="card-title">👥 Registered Accounts</h3>
+                            <h3 class="card-title icon-title"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg> Registered Accounts</h3>
                             <span style="font-size: 0.78rem; color: var(--text-muted);">
                                 Active status shows last activity. Deleting an account removes all their appointments, reports, and tasks.
                             </span>
@@ -399,7 +522,7 @@
                     </div>
                     <div class="card">
                         <div class="card-header">
-                            <h3 class="card-title">🚑 My Assigned Field Tasks</h3>
+                            <h3 class="card-title icon-title"><svg class="i" aria-hidden="true"><use href="#i-truck"/></svg> My Assigned Field Tasks</h3>
                             <span style="font-size: 0.78rem; color: var(--text-muted);">Start Task → Upload Proof → Mark Done</span>
                         </div>
                         <div id="responderTasksList" class="record-list"></div>
@@ -418,7 +541,7 @@
 
 <div id="duplicateModal" class="modal-backdrop hidden">
     <div class="modal-card">
-        <h3>⚠️ Nearby Same-Category Report Found</h3>
+        <h3 class="icon-title"><svg class="i" aria-hidden="true"><use href="#i-alert-triangle"/></svg> Nearby Same-Category Report Found</h3>
         <p id="duplicateModalText">A recent report in the same category was found within 100 meters of your pinned location. Is this the same problem?</p>
         <div class="modal-actions">
             <button type="button" class="btn btn-outline" onclick="resolveDuplicateChoice(false)">No, Create New Report</button>
@@ -429,7 +552,7 @@
 
 <div id="confirmDeleteModal" class="modal-backdrop hidden">
     <div class="modal-card">
-        <h3>🗑 Confirm Delete</h3>
+        <h3 class="icon-title"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg> Confirm Delete</h3>
         <p id="confirmDeleteText">Are you sure you want to delete this? This action cannot be undone.</p>
         <div class="modal-actions">
             <button type="button" class="btn btn-outline" onclick="closeConfirmDelete()">Cancel</button>
@@ -440,7 +563,7 @@
 
 <div id="customServicesModal" class="modal-backdrop hidden">
     <div class="modal-card">
-        <h3>⚙️ My Saved Custom Services</h3>
+        <h3 class="icon-title"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg> My Saved Custom Services</h3>
         <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:1rem;">
             These are services you previously specified. They appear in your dropdown. Deleting them removes them from the dropdown — past appointments keep their history.
         </p>
@@ -453,7 +576,7 @@
 
 <div id="customCategoriesModal" class="modal-backdrop hidden">
     <div class="modal-card">
-        <h3>⚙️ My Saved Custom Categories</h3>
+        <h3 class="icon-title"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg> My Saved Custom Categories</h3>
         <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:1rem;">
             These are incident categories you previously specified. They appear in your dropdown. Deleting them removes them from the dropdown — past reports keep their history.
         </p>

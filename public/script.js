@@ -15,6 +15,7 @@ let watchId = null;
 let pendingIncidentDraft = null;
 let currentPhotoFile = null;
 let pendingDeleteAction = null;
+let pendingResetToken = null;
 
 const CARTO_KEY = 'cb1_58w1_1_efbe66c1479a1ebcc0b40495';
 const CARTO_STREET_URL = `https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=${CARTO_KEY}`;
@@ -24,6 +25,38 @@ const timeSlots = [
   '08:00 AM - 09:00 AM', '09:00 AM - 10:00 AM', '10:00 AM - 11:00 AM',
   '01:00 PM - 02:00 PM', '02:00 PM - 03:00 PM', '03:00 PM - 04:00 PM'
 ];
+
+/* Password rules: must match services/validators.js on the server. */
+const PW_RULES = [
+  { label: 'At least 8 characters', test: p => p.length >= 8 },
+  { label: 'One uppercase letter (A–Z)', test: p => /[A-Z]/.test(p) },
+  { label: 'One lowercase letter (a–z)', test: p => /[a-z]/.test(p) },
+  { label: 'One number (0–9)', test: p => /[0-9]/.test(p) },
+  { label: 'One special character (!@#$%^&*)', test: p => /[!@#$%^&*]/.test(p) }
+];
+
+/* ================= ICONS ================= */
+// Returns an inline monochrome line icon from the sprite in index.html.
+function ic(name, extraClass = '') {
+  return `<svg class="i ${extraClass}" aria-hidden="true" focusable="false"><use href="#i-${name}"/></svg>`;
+}
+
+/* ================= HTML SAFETY ================= */
+// Escapes text before it is placed into HTML.
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// Shows the responder's proof (note and photo) on a report card. Used for residents, admins and the responder.
+function proofBlock(r) {
+  if (!r.task_proof && !r.task_proof_photo) return '';
+  const photo = r.task_proof_photo
+    ? `<a href="${esc(r.task_proof_photo)}" target="_blank" rel="noopener"><img src="${esc(r.task_proof_photo)}" alt="Responder proof photo" style="display:block;max-width:100%;max-height:260px;border-radius:8px;border:1px solid #d1fae5;margin-top:.45rem;"></a>`
+    : '';
+  return `<div style="font-size:.8rem;color:#047857;background:#ecfdf5;padding:.5rem .65rem;border-radius:6px;">
+        <div style="display:flex; gap:.35rem; align-items:center;">${ic('paperclip')} <strong>Responder proof:</strong> ${esc(r.task_proof || 'Photo attached')}</div>${photo}
+      </div>`;
+}
 
 /* ================= API ================= */
 const API = {
@@ -40,8 +73,12 @@ const API = {
     }
     const res = await fetch('/api' + path, { ...options, body, headers });
     const data = await res.json().catch(() => ({}));
-    if (res.status === 401) { this.clear(); throw new Error(data.error || 'Unauthorized'); }
-    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    if (res.status === 401 && this.token) this.clear();
+    if (!res.ok) {
+      const err = new Error(data.error || `Request failed (${res.status})`);
+      err.data = data;
+      throw err;
+    }
     return data;
   }
 };
@@ -51,23 +88,39 @@ function showToast(message, type = 'info') {
   const container = document.getElementById('toastContainer');
   const t = document.createElement('div');
   t.className = `toast ${type}`;
-  t.innerHTML = `<span>${message}</span>`;
+  const icon = type === 'success' ? 'check-circle' : type === 'error' ? 'alert-circle' : 'info';
+  t.innerHTML = `${ic(icon)}<span>${message}</span>`;
   container.appendChild(t);
   setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 250); }, 4200);
 }
 
-/* ================= PASSWORD TOGGLE ================= */
+/* ================= PASSWORD ================= */
 function togglePassword(inputId, btn) {
   const input = document.getElementById(inputId);
   if (!input) return;
   const showing = input.type === 'text';
   input.type = showing ? 'password' : 'text';
-  btn.textContent = showing ? '👁️' : '🙈';
+  btn.innerHTML = ic(showing ? 'eye' : 'eye-off');
   btn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
   input.focus();
-  const v = input.value;
-  input.value = '';
-  input.value = v;
+}
+
+// Renders the live checklist for a password input.
+function updatePwChecklist(inputId, listId) {
+  const input = document.getElementById(inputId);
+  const list = document.getElementById(listId);
+  if (!input || !list) return;
+  const val = input.value;
+  list.innerHTML = PW_RULES.map(r => {
+    const ok = r.test(val);
+    return `<li class="${ok ? 'ok' : ''}">${ic(ok ? 'check' : 'x')}<span>${r.label}</span></li>`;
+  }).join('');
+}
+
+// Returns the first unmet password rule's label, or null when the password passes.
+function firstUnmetPasswordRule(pw) {
+  const failed = PW_RULES.find(r => !r.test(pw));
+  return failed ? failed.label : null;
 }
 
 /* ================= DELETE CONFIRM ================= */
@@ -81,7 +134,7 @@ function closeConfirmDelete() {
   document.getElementById('confirmDeleteModal').classList.add('hidden');
 }
 document.addEventListener('click', function (e) {
-  if (e.target && e.target.id === 'confirmDeleteBtn') {
+  if (e.target && e.target.closest && e.target.closest('#confirmDeleteBtn')) {
     const act = pendingDeleteAction;
     pendingDeleteAction = null;
     document.getElementById('confirmDeleteModal').classList.add('hidden');
@@ -160,7 +213,7 @@ function rebuildServiceDropdown() {
   });
   const spec = document.createElement('option');
   spec.value = SPECIFY_SENTINEL;
-  spec.textContent = '➕ If not listed, please specify…';
+  spec.textContent = 'Not listed — please specify…';
   sel.appendChild(spec);
   if (curr && [...sel.options].some(o => o.value === curr)) sel.value = curr;
   const custom = document.getElementById('apptServiceCustom');
@@ -180,7 +233,7 @@ function rebuildCategoryDropdown() {
   });
   const spec = document.createElement('option');
   spec.value = SPECIFY_SENTINEL;
-  spec.textContent = '➕ If not listed, please specify…';
+  spec.textContent = 'Not listed — please specify…';
   sel.appendChild(spec);
   if (curr && [...sel.options].some(o => o.value === curr)) sel.value = curr;
   const custom = document.getElementById('incCategoryCustom');
@@ -217,7 +270,7 @@ async function renderCustomServicesList() {
         <div class="record-top">
           <div><h4 style="color:var(--navy-blue); font-size:0.88rem; margin:0;">${s.name}</h4>
             ${s.description ? `<p style="font-size:0.75rem; color:var(--text-muted); margin-top:0.15rem;">${s.description}</p>` : ''}</div>
-          <button class="btn btn-delete btn-sm" onclick="deleteCustomService(${s.id})">🗑 Delete</button>
+          <button class="btn btn-delete btn-sm" onclick="deleteCustomService(${s.id})">${ic('trash')} Delete</button>
         </div>
       </div>`;
   });
@@ -252,7 +305,7 @@ async function renderCustomCategoriesList() {
       <div class="record-item" style="padding:0.65rem;">
         <div class="record-top">
           <div><h4 style="color:var(--navy-blue); font-size:0.88rem; margin:0;">${c.name}</h4></div>
-          <button class="btn btn-delete btn-sm" onclick="deleteCustomCategory(${c.id})">🗑 Delete</button>
+          <button class="btn btn-delete btn-sm" onclick="deleteCustomCategory(${c.id})">${ic('trash')} Delete</button>
         </div>
       </div>`;
   });
@@ -273,6 +326,19 @@ async function deleteCustomCategory(id) {
 window.onload = async function () {
   const dateInput = document.getElementById('apptDate');
   if (dateInput) dateInput.value = new Date().toISOString().split('T')[0];
+  updatePwChecklist('regPassword', 'regPwChecklist');
+  updatePwChecklist('resetNewPassword', 'resetPwChecklist');
+  await loadAuthConfig();
+
+  // Opened from the emailed reset link (/#reset_token=...): show the new-password form only.
+  const resetToken = consumeResetHash();
+  if (resetToken) {
+    pendingResetToken = resetToken;
+    showAuthPanel('reset');
+    return;
+  }
+
+  consumeOAuthHash();
   if (API.token) {
     try {
       const { user } = await API.request('/auth/me');
@@ -281,66 +347,233 @@ window.onload = async function () {
     } catch { API.clear(); }
   }
 };
+
 function goHome() {
   if (!currentUser) {
     document.getElementById('dashboardView').classList.add('hidden');
     document.getElementById('authView').classList.remove('hidden');
-    toggleAuthForm('login');
+    showAuthPanel('login');
     return;
   }
   const home = { Resident: 'resTabOverview', Admin: 'admTabIncidents', Responder: 'rspTabTasks' }[currentUser.role];
   switchRoleTab(home);
 }
 
-/* ================= AUTH ================= */
-function fillDemoLogin(email) {
-  document.getElementById('loginEmail').value = email;
-  document.getElementById('loginPassword').value = 'password123';
+/* ================= AUTH: PANELS & IDENTIFIER ================= */
+const AUTH_PANELS = {
+  login: 'loginFormContainer',
+  register: 'registerFormContainer',
+  forgot: 'forgotContainer',
+  reset: 'resetContainer'
+};
+
+function showAuthPanel(name) {
+  Object.values(AUTH_PANELS).forEach(id => document.getElementById(id).classList.add('hidden'));
+  document.getElementById(AUTH_PANELS[name]).classList.remove('hidden');
 }
+
 function toggleAuthForm(mode) {
-  const l = document.getElementById('loginFormContainer');
-  const r = document.getElementById('registerFormContainer');
-  if (mode === 'register') { l.classList.add('hidden'); r.classList.remove('hidden'); }
-  else { r.classList.add('hidden'); l.classList.remove('hidden'); }
+  showAuthPanel(mode === 'register' ? 'register' : 'login');
 }
+
+// Email or phone: anything containing "@" is treated as an email, otherwise as a phone number.
+function detectIdentifierKind(value) {
+  const v = (value || '').trim();
+  if (!v) return null;
+  if (v.includes('@')) return 'email';
+  return /^[+\d][\d\s()-]*$/.test(v) ? 'phone' : 'email';
+}
+
+// Updates the Email/Phone toggle and the email opt-in visibility.
+function syncIdentifierUI(form, kind) {
+  const toggle = document.getElementById(`${form}IdentifierToggle`);
+  if (toggle) toggle.querySelectorAll('.seg').forEach(b => b.classList.toggle('active', b.dataset.kind === kind));
+  if (form === 'register') {
+    const wrap = document.getElementById('emailOptWrap');
+    if (wrap) wrap.classList.toggle('hidden', kind !== 'email');
+  }
+}
+
+// Called by the Email/Phone toggle buttons: sets the label, placeholder and keyboard hint.
+function setIdentifierKind(form, kind) {
+  syncIdentifierUI(form, kind);
+  const label = document.getElementById(`${form}IdentifierLabel`);
+  const input = document.getElementById(`${form}Identifier`);
+  if (kind === 'phone') {
+    label.textContent = 'Phone Number';
+    input.placeholder = '+63 917 123 4567';
+    input.inputMode = 'tel';
+    input.autocomplete = 'tel';
+  } else {
+    label.textContent = 'Email Address';
+    input.placeholder = form === 'register' ? 'you@example.com' : 'resident@ugnay.gov.ph';
+    input.inputMode = 'email';
+    input.autocomplete = 'username';
+  }
+}
+
+// Typing auto-detects the kind and keeps the toggle in step with it.
+function onIdentifierInput(form) {
+  const input = document.getElementById(`${form}Identifier`);
+  const kind = detectIdentifierKind(input.value);
+  if (kind) syncIdentifierUI(form, kind);
+}
+
 function selectRegisterRole(role, el) {
   document.getElementById('selectedRole').value = role;
   document.querySelectorAll('.role-option').forEach(o => o.classList.remove('active'));
   el.classList.add('active');
 }
+
+function fillDemoLogin(email) {
+  document.getElementById('loginIdentifier').value = email;
+  document.getElementById('loginPassword').value = 'password123';
+  setIdentifierKind('login', 'email');
+}
+
+/* ================= AUTH: GOOGLE ================= */
+async function loadAuthConfig() {
+  try {
+    const cfg = await API.request('/auth/config');
+    const show = !!cfg.google;
+    document.querySelectorAll('[data-google]').forEach(el => el.classList.toggle('hidden', !show));
+    document.querySelectorAll('[data-google-divider]').forEach(el => el.classList.toggle('hidden', !show));
+  } catch {
+    // Config is optional: without it the Google buttons stay hidden.
+  }
+}
+
+function syncGoogleRegister() {
+  const btn = document.getElementById('regGoogleBtn');
+  if (btn) btn.disabled = !document.getElementById('dpaConsent').checked;
+}
+
+function startGoogle(mode) {
+  let role = 'Resident';
+  let dpa = '0';
+  if (mode === 'register') {
+    if (!document.getElementById('dpaConsent').checked) {
+      showToast('Tick the Data Privacy Act consent first.', 'error');
+      return;
+    }
+    role = document.getElementById('selectedRole').value;
+    dpa = '1';
+  }
+  const qs = new URLSearchParams({ mode, role, dpa }).toString();
+  window.location.href = `/api/auth/google/start?${qs}`;
+}
+
+// Google redirects back to /#oauth_token=... or /#oauth_error=...
+function consumeOAuthHash() {
+  const hash = window.location.hash;
+  if (!hash || (!hash.includes('oauth_token=') && !hash.includes('oauth_error='))) return false;
+  const params = new URLSearchParams(hash.slice(1));
+  history.replaceState(null, '', window.location.pathname + window.location.search);
+  if (params.get('oauth_error')) {
+    showToast(params.get('oauth_error'), 'error');
+    return false;
+  }
+  const token = params.get('oauth_token');
+  if (token) {
+    API.setToken(token);
+    showToast('Signed in with Google', 'success');
+    return true;
+  }
+  return false;
+}
+
+/* ================= AUTH: LOGIN ================= */
 async function handleLoginSubmit(e) {
   e.preventDefault();
-  const email = document.getElementById('loginEmail').value.trim();
+  const identifier = document.getElementById('loginIdentifier').value.trim();
   const password = document.getElementById('loginPassword').value;
   try {
-    const data = await API.request('/auth/login', { method: 'POST', body: { email, password } });
+    const data = await API.request('/auth/login', { method: 'POST', body: { identifier, password } });
     API.setToken(data.token);
     currentUser = data.user;
     showToast(`Welcome back, ${currentUser.name}!`, 'success');
     await enterDashboard();
   } catch (err) { showToast(err.message, 'error'); }
 }
+
+/* ================= AUTH: PASSWORD RESET (Brevo email link) ================= */
+// Reads and clears /#reset_token=... from the URL. Returns the token or null.
+function consumeResetHash() {
+  try {
+    const hash = window.location.hash;
+    if (!hash || !hash.includes('reset_token=')) return null;
+    const params = new URLSearchParams(hash.slice(1));
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    return params.get('reset_token') || null;
+  } catch { return null; }
+}
+
+// Sends the reset link. The server answers the same way whether or not the email exists.
+async function requestPasswordReset(e) {
+  e.preventDefault();
+  const email = document.getElementById('forgotEmail').value.trim();
+  try {
+    await API.request('/auth/reset/request', { method: 'POST', body: { email } });
+  } catch (err) { showToast(err.message, 'error'); return; }
+  document.getElementById('forgotForm').reset();
+  showToast('If that email is registered, a reset link has been sent.', 'success');
+  showAuthPanel('login');
+}
+
+// Sets the new password using the token from the emailed link.
+async function confirmPasswordReset(e) {
+  e.preventDefault();
+  const newPassword = document.getElementById('resetNewPassword').value;
+  const unmet = firstUnmetPasswordRule(newPassword);
+  if (unmet) { showToast(`Password needs: ${unmet}`, 'error'); return; }
+  try {
+    await API.request('/auth/reset/confirm', { method: 'POST', body: { token: pendingResetToken, newPassword } });
+  } catch (err) { showToast(err.message, 'error'); return; }
+  pendingResetToken = null;
+  document.getElementById('resetForm').reset();
+  updatePwChecklist('resetNewPassword', 'resetPwChecklist');
+  showToast('Password updated. Please sign in with your new password.', 'success');
+  showAuthPanel('login');
+}
+
+function cancelPasswordReset() {
+  pendingResetToken = null;
+  document.getElementById('resetForm').reset();
+  updatePwChecklist('resetNewPassword', 'resetPwChecklist');
+  showAuthPanel('login');
+}
+
+/* ================= AUTH: REGISTER ================= */
 async function handleRegisterSubmit(e) {
   e.preventDefault();
   if (!document.getElementById('dpaConsent').checked) {
     showToast('You must consent to the Data Privacy Act (RA 10173).', 'error'); return;
   }
+  const password = document.getElementById('regPassword').value;
+  const unmet = firstUnmetPasswordRule(password);
+  if (unmet) { showToast(`Password needs: ${unmet}`, 'error'); return; }
+
+  const identifier = document.getElementById('regIdentifier').value.trim();
+  const kind = detectIdentifierKind(identifier);
   const payload = {
+    identifier,
+    password,
     name: document.getElementById('regFullName').value.trim(),
-    email: document.getElementById('regEmail').value.trim(),
-    password: document.getElementById('regPassword').value,
     role: document.getElementById('selectedRole').value,
     dpaConsent: true,
-    emailOptin: document.getElementById('emailAdvisory').checked
+    emailOptin: kind === 'email' && document.getElementById('emailAdvisory').checked
   };
   try {
-    await API.request('/auth/register', { method: 'POST', body: payload });
-    showToast('Account registered! You may now sign in.', 'success');
+    const data = await API.request('/auth/register', { method: 'POST', body: payload });
+    API.setToken(data.token);
+    currentUser = data.user;
+    showToast('Account created. Welcome to UGNAY!', 'success');
     document.getElementById('registerForm').reset();
-    toggleAuthForm('login');
-    document.getElementById('loginEmail').value = payload.email;
+    updatePwChecklist('regPassword', 'regPwChecklist');
+    await enterDashboard();
   } catch (err) { showToast(err.message, 'error'); }
 }
+
 function handleLogout() {
   currentUser = null; API.clear();
   if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
@@ -348,6 +581,7 @@ function handleLogout() {
   document.getElementById('headerUserControls').classList.add('hidden');
   document.getElementById('mobileBottomNav').classList.add('hidden');
   document.getElementById('authView').classList.remove('hidden');
+  showAuthPanel('login');
   showToast('Signed out successfully', 'info');
 }
 
@@ -358,7 +592,8 @@ async function enterDashboard() {
   document.getElementById('headerUserControls').classList.remove('hidden');
   document.getElementById('mobileBottomNav').classList.remove('hidden');
   document.getElementById('headerRoleBadge').textContent = currentUser.role.toUpperCase();
-  document.getElementById('userGreeting').textContent = `Logged in as ${currentUser.name} • Role: ${currentUser.role}`;
+  const contact = currentUser.email || currentUser.phone || '';
+  document.getElementById('userGreeting').textContent = `Logged in as ${currentUser.name}${contact ? ' • ' + contact : ''} • Role: ${currentUser.role}`;
   document.getElementById('residentWorkspace').classList.add('hidden');
   document.getElementById('adminWorkspace').classList.add('hidden');
   document.getElementById('responderWorkspace').classList.add('hidden');
@@ -366,25 +601,26 @@ async function enterDashboard() {
   if (currentUser.role === 'Resident') {
     document.getElementById('residentWorkspace').classList.remove('hidden');
     buildNavigation([
-      { id: 'resTabOverview', icon: '📊', label: 'Dashboard' },
-      { id: 'resTabBook', icon: '📅', label: 'Book Appt' },
-      { id: 'resTabReport', icon: '🚨', label: 'Report' },
-      { id: 'resTabAdvisories', icon: '📢', label: 'Advisories' }
+      { id: 'resTabOverview', icon: 'grid', label: 'Dashboard' },
+      { id: 'resTabBook', icon: 'calendar', label: 'Book Appt' },
+      { id: 'resTabReport', icon: 'alert-octagon', label: 'Report' },
+      { id: 'resTabAdvisories', icon: 'megaphone', label: 'Advisories' }
     ]);
   } else if (currentUser.role === 'Admin') {
     document.getElementById('adminWorkspace').classList.remove('hidden');
     buildNavigation([
-      { id: 'admTabIncidents', icon: '🛡️', label: 'Reports & AI' },
-      { id: 'admTabAppointments', icon: '📋', label: 'Appointments' },
-      { id: 'admTabAdvisories', icon: '📣', label: 'Advisories' },
-      { id: 'admTabUsers', icon: '👥', label: 'Accounts' }
+      { id: 'admTabIncidents', icon: 'shield', label: 'Reports & AI' },
+      { id: 'admTabAppointments', icon: 'clipboard', label: 'Appointments' },
+      { id: 'admTabAdvisories', icon: 'megaphone', label: 'Advisories' },
+      { id: 'admTabUsers', icon: 'users', label: 'Accounts' }
     ]);
   } else {
     document.getElementById('responderWorkspace').classList.remove('hidden');
-    buildNavigation([{ id: 'rspTabTasks', icon: '🚑', label: 'My Tasks' }]);
+    buildNavigation([{ id: 'rspTabTasks', icon: 'truck', label: 'My Tasks' }]);
   }
   await refreshAll();
 }
+
 function buildNavigation(tabs) {
   const d = document.getElementById('desktopNav');
   const m = document.getElementById('mobileBottomNavInner');
@@ -393,18 +629,19 @@ function buildNavigation(tabs) {
     const db = document.createElement('button');
     db.className = `dash-nav-btn ${i === 0 ? 'active' : ''}`;
     db.dataset.tab = t.id;
-    db.innerHTML = `<span>${t.icon}</span><span>${t.label}</span>`;
+    db.innerHTML = `${ic(t.icon)}<span>${t.label}</span>`;
     db.onclick = () => switchRoleTab(t.id);
     d.appendChild(db);
     const mb = document.createElement('button');
     mb.className = `mob-nav-item ${i === 0 ? 'active' : ''}`;
     mb.dataset.tab = t.id;
-    mb.innerHTML = `<span style="font-size:1.1rem;">${t.icon}</span><span>${t.label}</span>`;
+    mb.innerHTML = `${ic(t.icon)}<span>${t.label}</span>`;
     mb.onclick = () => switchRoleTab(t.id);
     m.appendChild(mb);
   });
   if (tabs.length) switchRoleTab(tabs[0].id);
 }
+
 async function switchRoleTab(tabId) {
   document.querySelectorAll('.role-tab').forEach(el => el.classList.add('hidden'));
   const target = document.getElementById(tabId);
@@ -476,21 +713,47 @@ function updateMapCoordinates(lat, lng, accuracy = null, fromUser = false) {
   document.getElementById('coordsDisplay').textContent = `Lat: ${currentCoords.lat}, Lng: ${currentCoords.lng}`;
   const pill = document.getElementById('boundaryStatusPill');
   if (!pill) return;
-  if (accuracy !== null && Number.isFinite(accuracy)) { pill.className = 'boundary-pill'; pill.textContent = `✓ GPS lock (±${Math.round(accuracy)} m)`; }
-  else if (fromUser) { pill.className = 'boundary-pill'; pill.textContent = '✓ Location pinned manually'; }
-  else { pill.className = 'boundary-pill neutral'; pill.textContent = '📍 Tap the map, drag the pin, or use GPS'; }
+  if (accuracy !== null && Number.isFinite(accuracy)) {
+    pill.className = 'boundary-pill';
+    pill.innerHTML = `${ic('check')} GPS lock (±${Math.round(accuracy)} m)`;
+  } else if (fromUser) {
+    pill.className = 'boundary-pill';
+    pill.innerHTML = `${ic('check')} Location pinned manually`;
+  } else {
+    pill.className = 'boundary-pill neutral';
+    pill.innerHTML = `${ic('map-pin')} Tap the map, drag the pin, or use GPS`;
+  }
 }
+
+// Turns coordinates into a street address (street, barangay, city, province) using OpenStreetMap's Nominatim.
+// Throws if the lookup fails or returns nothing usable.
+async function reverseGeocode(lat, lng) {
+  const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&accept-language=en&lat=${lat}&lon=${lng}`;
+  const res = await fetch(url, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error(`Lookup failed (${res.status})`);
+  const data = await res.json();
+  const a = data.address || {};
+  const street = [a.house_number, a.road].filter(Boolean).join(' ');
+  const barangay = a.village || a.suburb || a.neighbourhood || a.quarter || '';
+  const city = a.city || a.town || a.municipality || a.county || '';
+  const province = a.state || a.region || '';
+  const parts = [...new Set([street, barangay, city, province].filter(Boolean))];
+  if (parts.length) return parts.join(', ');
+  if (data.display_name) return data.display_name;
+  throw new Error('No address found for this location');
+}
+
 function useRealGpsPin() {
   if (!navigator.geolocation) return showToast('Geolocation is not supported.', 'error');
   const isSecure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-  if (!isSecure) return showToast('⚠️ GPS requires HTTPS. Open via https:// or localhost.', 'error');
+  if (!isSecure) return showToast('GPS requires HTTPS. Open via https:// or localhost.', 'error');
   if (!leafletMap) { try { initIncidentMap(); } catch (e) {} }
   const btn = document.getElementById('gpsBtn');
-  const orig = btn ? btn.textContent : '📍 Use My GPS';
-  if (btn) { btn.disabled = true; btn.textContent = '⏳ Locating…'; }
+  const orig = btn ? btn.innerHTML : '';
+  if (btn) { btn.disabled = true; btn.innerHTML = `${ic('loader')} Locating…`; }
   showToast('Acquiring GPS location…', 'info');
   navigator.geolocation.getCurrentPosition(
-    (position) => {
+    async (position) => {
       const { latitude, longitude, accuracy } = position.coords;
       if (leafletMap && leafletMarker) {
         leafletMap.setView([latitude, longitude], 18);
@@ -498,30 +761,39 @@ function useRealGpsPin() {
         leafletMarker.openPopup();
       }
       updateMapCoordinates(latitude, longitude, accuracy);
-      document.getElementById('incAddress').value = `Lat ${latitude.toFixed(5)}, Lng ${longitude.toFixed(5)} — verify and edit the exact address`;
-      showToast(`📍 GPS locked (±${Math.round(accuracy)} m)`, 'success');
-      if (btn) { btn.disabled = false; btn.textContent = orig; }
+      const addressInput = document.getElementById('incAddress');
+      const coordsText = `Lat ${latitude.toFixed(5)}, Lng ${longitude.toFixed(5)}`;
+      addressInput.value = 'Looking up street address…';
+      try {
+        addressInput.value = await reverseGeocode(latitude, longitude);
+        showToast(`GPS locked (±${Math.round(accuracy)} m). Check the address before submitting.`, 'success');
+      } catch (err) {
+        addressInput.value = `${coordsText} — type the street, barangay, city and province`;
+        showToast('GPS locked, but the street address could not be found. Please type it in.', 'error');
+      }
+      if (btn) { btn.disabled = false; btn.innerHTML = orig; }
     },
     (err) => {
       let msg;
       switch (err.code) {
-        case err.PERMISSION_DENIED: msg = '❌ GPS denied. Enable location permission for this site.'; break;
-        case err.POSITION_UNAVAILABLE: msg = '❌ GPS unavailable. Turn on Windows/phone Location.'; break;
-        case err.TIMEOUT: msg = '⏱ GPS timed out. Tap the map manually.'; break;
+        case err.PERMISSION_DENIED: msg = 'GPS denied. Enable location permission for this site.'; break;
+        case err.POSITION_UNAVAILABLE: msg = 'GPS unavailable. Turn on device Location.'; break;
+        case err.TIMEOUT: msg = 'GPS timed out. Tap the map manually.'; break;
         default: msg = 'GPS error: ' + (err.message || 'unknown');
       }
       showToast(msg, 'error');
-      if (btn) { btn.disabled = false; btn.textContent = orig; }
+      if (btn) { btn.disabled = false; btn.innerHTML = orig; }
     },
     { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
   );
 }
 function toggleLiveTracking() {
   const btn = document.getElementById('trackLiveBtn');
+  const idleLabel = `${ic('radio')} Track Live`;
   if (watchId !== null) {
     navigator.geolocation.clearWatch(watchId);
     watchId = null;
-    if (btn) btn.textContent = '🛰️ Track Live';
+    if (btn) btn.innerHTML = idleLabel;
     showToast('Live tracking stopped.', 'info');
     return;
   }
@@ -541,11 +813,11 @@ function toggleLiveTracking() {
     (err) => {
       showToast('Tracking error: ' + (err.message || 'unknown'), 'error');
       watchId = null;
-      if (btn) btn.textContent = '🛰️ Track Live';
+      if (btn) btn.innerHTML = idleLabel;
     },
     { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 }
   );
-  if (btn) btn.textContent = '⏹️ Stop Tracking';
+  if (btn) btn.innerHTML = `${ic('pause')} Stop Tracking`;
   showToast('Live GPS tracking started.', 'success');
 }
 
@@ -723,7 +995,7 @@ function resetIncidentForm() {
   const catSel = document.getElementById('incCategory');
   if (catSel) { catSel.selectedIndex = 0; document.getElementById('incCategoryCustom').classList.add('hidden'); }
   const pill = document.getElementById('boundaryStatusPill');
-  if (pill) { pill.className = 'boundary-pill neutral'; pill.textContent = '📍 Tap the map, drag the pin, or use GPS'; }
+  if (pill) { pill.className = 'boundary-pill neutral'; pill.innerHTML = `${ic('map-pin')} Tap the map, drag the pin, or use GPS`; }
 }
 
 function renderResidentDashboard() {
@@ -744,12 +1016,12 @@ function renderResidentDashboard() {
         <div><span class="ref-code">${a.reference_no}</span>
           <h4 style="margin-top:.35rem;color:var(--navy-blue);font-size:.98rem;">${a.service}</h4></div>
         <span class="badge ${bc}">${a.status}</span></div>
-        <div class="record-meta"><span>📅 ${a.appointment_date}</span><span>⏰ ${a.time_slot}</span></div>
+        <div class="record-meta"><span>${ic('calendar')} ${a.appointment_date}</span><span>${ic('clock')} ${a.time_slot}</span></div>
         <p style="font-size:.83rem;">Purpose: ${a.purpose}</p>
         <div class="record-actions">
           ${canDelete
-            ? `<button class="btn btn-delete btn-sm" onclick="deleteAppointment(${a.id}, '${a.reference_no}')">🗑 Delete</button>`
-            : `<span style="font-size:.72rem; color:var(--text-muted);">🔒 Cannot delete — appointment is ${a.status.toLowerCase()}. Contact the barangay hall to reschedule.</span>`}
+            ? `<button class="btn btn-delete btn-sm" onclick="deleteAppointment(${a.id}, '${a.reference_no}')">${ic('trash')} Delete</button>`
+            : `<span style="font-size:.72rem; color:var(--text-muted); display:inline-flex; gap:.35rem; align-items:center;">${ic('lock')} Cannot delete — appointment is ${a.status.toLowerCase()}. Contact the barangay hall to reschedule.</span>`}
         </div></div>`;
   });
 
@@ -763,13 +1035,14 @@ function renderResidentDashboard() {
         <div><span class="ref-code">${r.reference_no}</span>
           <h4 style="margin-top:.35rem;color:var(--navy-blue);font-size:.98rem;">${r.category}</h4></div>
         <span class="badge ${bc}">${r.status}</span></div>
-        <div class="record-meta"><span>📍 ${r.address}</span>${r.updates_count > 0 ? `<span>🔄 +${r.updates_count} update(s)</span>` : ''}</div>
+        <div class="record-meta"><span>${ic('map-pin')} ${r.address}</span>${r.updates_count > 0 ? `<span>${ic('rotate-ccw')} +${r.updates_count} update(s)</span>` : ''}</div>
         <p style="font-size:.83rem;">${r.description}</p>
         <div><span class="ai-tag ${r.ai_flag_count > 0 ? 'flagged' : 'clean'}">${r.ai_summary || 'No AI result'}</span></div>
+        ${proofBlock(r)}
         <div class="record-actions">
           ${canDelete
-            ? `<button class="btn btn-delete btn-sm" onclick="deleteReport(${r.id}, '${r.reference_no}')">🗑 Delete</button>`
-            : `<span style="font-size:.72rem; color:var(--text-muted);">🔒 Cannot delete — report is ${r.status.toLowerCase()} and being processed. Contact the barangay hall if you need to retract it.</span>`}
+            ? `<button class="btn btn-delete btn-sm" onclick="deleteReport(${r.id}, '${r.reference_no}')">${ic('trash')} Delete</button>`
+            : `<span style="font-size:.72rem; color:var(--text-muted); display:inline-flex; gap:.35rem; align-items:center;">${ic('lock')} Cannot delete — report is ${r.status.toLowerCase()} and being processed. Contact the barangay hall if you need to retract it.</span>`}
         </div></div>`;
   });
 
@@ -799,24 +1072,24 @@ function renderAdminDashboard() {
     const bc = r.status === 'RESOLVED' ? 'badge-resolved' : r.status === 'DISPATCHED' ? 'badge-dispatched' : r.status === 'VERIFIED' ? 'badge-verified' : r.status === 'REJECTED' ? 'badge-rejected' : 'badge-pending';
     let actions = '';
     if (r.status === 'PENDING') actions = `
-      <button class="btn btn-primary btn-sm" onclick="adminAction(${r.id},'verify')">✓ Verify</button>
-      <button class="btn btn-danger btn-sm" onclick="adminAction(${r.id},'reject')">✕ Dismiss</button>`;
+      <button class="btn btn-primary btn-sm" onclick="adminAction(${r.id},'verify')">${ic('check')} Verify</button>
+      <button class="btn btn-danger btn-sm" onclick="adminAction(${r.id},'reject')">${ic('x')} Dismiss</button>`;
     else if (r.status === 'VERIFIED') actions = `
-      <button class="btn btn-warning btn-sm" onclick="adminAction(${r.id},'assign')">🚑 Assign Responder</button>`;
+      <button class="btn btn-warning btn-sm" onclick="adminAction(${r.id},'assign')">${ic('truck')} Assign Responder</button>`;
     else if (r.status === 'DISPATCHED' && r.task_status === 'DONE') actions = `
-      <button class="btn btn-success btn-sm" onclick="adminAction(${r.id},'resolve')">✅ Confirm Resolved</button>
-      <button class="btn btn-outline btn-sm" onclick="adminAction(${r.id},'return')">↩ Return</button>`;
+      <button class="btn btn-success btn-sm" onclick="adminAction(${r.id},'resolve')">${ic('check-circle')} Confirm Resolved</button>
+      <button class="btn btn-outline btn-sm" onclick="adminAction(${r.id},'return')">${ic('rotate-ccw')} Return</button>`;
     rl.innerHTML += `
       <div class="record-item"><div class="record-top">
         <div><span class="ref-code">${r.reference_no}</span>
           <h4 style="margin-top:.35rem;color:var(--navy-blue);">${r.category} <span style="font-weight:500;font-size:.82rem;color:var(--text-muted);">by ${r.reporter_name}</span></h4></div>
         <span class="badge ${bc}">${r.status}${r.task_status === 'DONE' && r.status !== 'RESOLVED' ? ' (PROOF READY)' : ''}</span></div>
-        <div class="record-meta"><span>📍 ${r.address} (${r.latitude}, ${r.longitude})</span>${r.responder_name ? `<span>👮 ${r.responder_name}</span>` : ''}</div>
+        <div class="record-meta"><span>${ic('map-pin')} ${r.address} (${r.latitude}, ${r.longitude})</span>${r.responder_name ? `<span>${ic('user-check')} ${r.responder_name}</span>` : ''}</div>
         <p style="font-size:.85rem;">${r.description}</p>
-        ${r.photo_path ? `<a href="${r.photo_path}" target="_blank" style="font-size:.78rem;">📷 View evidence photo</a>` : ''}
+        ${r.photo_path ? `<a href="${r.photo_path}" target="_blank" style="font-size:.78rem; display:inline-flex; gap:.35rem; align-items:center;">${ic('camera')} View evidence photo</a>` : ''}
         <div><span class="ai-tag ${r.ai_flag_count > 0 ? 'flagged' : 'clean'}">${r.ai_summary || 'No AI result'}</span></div>
-        ${r.task_proof ? `<div style="font-size:.8rem;color:#047857;background:#ecfdf5;padding:.45rem .65rem;border-radius:6px;">📎 Proof: ${r.task_proof}</div>` : ''}
-        <div class="record-actions">${actions}<button class="btn btn-delete btn-sm" onclick="deleteReport(${r.id}, '${r.reference_no}')">🗑 Delete</button></div></div>`;
+        ${proofBlock(r)}
+        <div class="record-actions">${actions}<button class="btn btn-delete btn-sm" onclick="deleteReport(${r.id}, '${r.reference_no}')">${ic('trash')} Delete</button></div></div>`;
   });
 
   const al = document.getElementById('adminAppointmentsList');
@@ -828,19 +1101,20 @@ function renderAdminDashboard() {
         <div><span class="ref-code">${a.reference_no}</span>
           <h4 style="margin-top:.35rem;color:var(--navy-blue);">${a.service} — ${a.resident_name}</h4></div>
         <span class="badge ${bc}">${a.status}</span></div>
-        <div class="record-meta"><span>📅 ${a.appointment_date}</span><span>⏰ ${a.time_slot}</span></div>
+        <div class="record-meta"><span>${ic('calendar')} ${a.appointment_date}</span><span>${ic('clock')} ${a.time_slot}</span></div>
         <p style="font-size:.84rem;">Purpose: ${a.purpose}</p>
         <div class="record-actions">
           ${a.status === 'PENDING' ? `
-            <button class="btn btn-success btn-sm" onclick="adminUpdateAppt(${a.id},'APPROVED')">✓ Approve</button>
-            <button class="btn btn-danger btn-sm" onclick="adminUpdateAppt(${a.id},'REJECTED')">✕ Reject</button>` : ''}
-          <button class="btn btn-delete btn-sm" onclick="deleteAppointment(${a.id}, '${a.reference_no}')">🗑 Delete</button>
+            <button class="btn btn-success btn-sm" onclick="adminUpdateAppt(${a.id},'APPROVED')">${ic('check')} Approve</button>
+            <button class="btn btn-danger btn-sm" onclick="adminUpdateAppt(${a.id},'REJECTED')">${ic('x')} Reject</button>` : ''}
+          <button class="btn btn-delete btn-sm" onclick="deleteAppointment(${a.id}, '${a.reference_no}')">${ic('trash')} Delete</button>
         </div></div>`;
   });
 
   const advl = document.getElementById('adminAdvisoriesList');
   advl.innerHTML = '';
   advisories.forEach(adv => {
+    const safeTitle = (adv.title || '').replace(/'/g, "\\'");
     advl.innerHTML += `
       <div class="record-item"><div class="record-top">
         <h4 style="color:var(--navy-blue);font-size:.95rem;">${adv.title}</h4>
@@ -848,7 +1122,7 @@ function renderAdminDashboard() {
         <p style="font-size:.82rem;">${adv.body}</p>
         <div class="record-meta"><span>${adv.created_at}</span></div>
         <div class="record-actions">
-          <button class="btn btn-delete btn-sm" onclick="deleteAdvisory(${adv.id}, '${(adv.title || '').replace(/'/g, "\\'")}')">🗑 Delete Advisory</button>
+          <button class="btn btn-delete btn-sm" onclick="deleteAdvisory(${adv.id}, '${safeTitle}')">${ic('trash')} Delete Advisory</button>
         </div></div>`;
   });
 }
@@ -862,26 +1136,28 @@ async function renderAdminUsers() {
     users.forEach(u => {
       const roleBadge = u.role === 'Admin' ? 'badge-verified' : u.role === 'Responder' ? 'badge-dispatched' : 'badge-pending';
       const statusClass = u.account_status === 'ACTIVE' ? 'active' : u.account_status === 'SUSPENDED' ? 'suspended' : 'disabled';
-      const statusIcon = u.account_status === 'ACTIVE' ? '✅' : u.account_status === 'SUSPENDED' ? '⏸' : '🚫';
+      const statusIcon = u.account_status === 'ACTIVE' ? 'check-circle' : u.account_status === 'SUSPENDED' ? 'pause-circle' : 'ban';
       const lastActive = formatLastActive(u.last_active_at);
       const isSelf = u.id === currentUser.id;
       const safeName = (u.name || '').replace(/'/g, "\\'");
+      const contact = u.email || u.phone || '—';
+      const contactIcon = u.email ? 'mail' : 'phone';
       c.innerHTML += `
         <div class="record-item">
           <div class="record-top">
             <div>
               <span class="ref-code">#${u.id}</span>
               <h4 style="margin-top:.35rem;color:var(--navy-blue);">${u.name}${isSelf ? ' <span style="font-size:.75rem;color:var(--text-muted);">(you)</span>' : ''}</h4>
-              <div class="record-meta" style="margin-top:.25rem;"><span>📧 ${u.email}</span></div>
+              <div class="record-meta" style="margin-top:.25rem;"><span>${ic(contactIcon)} ${contact}</span></div>
             </div>
             <span class="badge ${roleBadge}">${u.role.toUpperCase()}</span>
           </div>
           <div class="record-meta">
-            <span class="user-status-pill ${statusClass}">${statusIcon} ${u.account_status}</span>
-            <span>🕐 Active ${lastActive}</span>
-            <span>📅 Registered ${new Date(u.created_at).toLocaleDateString()}</span>
+            <span class="user-status-pill ${statusClass}">${ic(statusIcon)} ${u.account_status}</span>
+            <span>${ic('clock')} Active ${lastActive}</span>
+            <span>${ic('calendar')} Registered ${new Date(u.created_at).toLocaleDateString()}</span>
           </div>
-          ${!isSelf ? `<div class="record-actions"><button class="btn btn-delete btn-sm" onclick="deleteUser(${u.id}, '${safeName}')">🗑 Delete Account</button></div>` : ''}
+          ${!isSelf ? `<div class="record-actions"><button class="btn btn-delete btn-sm" onclick="deleteUser(${u.id}, '${safeName}')">${ic('trash')} Delete Account</button></div>` : ''}
         </div>`;
     });
   } catch (e) { showToast(e.message, 'error'); }
@@ -942,19 +1218,20 @@ function renderResponderDashboard() {
   tasks.forEach(t => {
     const bc = t.status === 'RESOLVED' ? 'badge-resolved' : t.task_status === 'DONE' ? 'badge-verified' : 'badge-dispatched';
     let controls = '';
-    if (t.task_status === 'ASSIGNED') controls = `<button class="btn btn-primary btn-sm" onclick="responderStart(${t.id})">▶ Start Field Response</button>`;
+    if (t.task_status === 'ASSIGNED') controls = `<button class="btn btn-primary btn-sm" onclick="responderStart(${t.id})">${ic('play')} Start Field Response</button>`;
     else if (t.task_status === 'IN_PROGRESS') controls = `
-      <input type="text" id="proofNote_${t.id}" class="form-control" style="max-width:300px;min-height:38px;font-size:.82rem;" placeholder="Resolution note…" value="Clearing completed & area secured">
-      <button class="btn btn-success btn-sm" onclick="responderDone(${t.id})">📸 Upload Proof & Mark Done</button>`;
+      <input type="text" id="proofNote_${t.id}" class="form-control" style="max-width:260px;min-height:38px;font-size:.82rem;" placeholder="Resolution note…" value="Clearing completed &amp; area secured">
+      <input type="file" id="proofFile_${t.id}" accept="image/*" class="form-control" style="max-width:260px;min-height:38px;font-size:.82rem;padding:.4rem .6rem;">
+      <button class="btn btn-success btn-sm" onclick="responderDone(${t.id})">${ic('camera')} Upload Proof & Mark Done</button>`;
     l.innerHTML += `
       <div class="record-item"><div class="record-top">
         <div><span class="ref-code">${t.reference_no}</span>
           <h4 style="margin-top:.35rem;color:var(--navy-blue);">${t.category}</h4></div>
         <span class="badge ${bc}">${t.status === 'RESOLVED' ? 'RESOLVED' : t.task_status}</span></div>
-        <div class="record-meta"><span>📍 ${t.address} (${t.latitude}, ${t.longitude})</span><span>👤 ${t.reporter_name}</span></div>
+        <div class="record-meta"><span>${ic('map-pin')} ${t.address} (${t.latitude}, ${t.longitude})</span><span>${ic('user')} ${t.reporter_name}</span></div>
         <p style="font-size:.85rem;">${t.description}</p>
-        ${t.task_proof ? `<div style="font-size:.8rem;color:#047857;background:#ecfdf5;padding:.45rem .65rem;border-radius:6px;">📎 Proof: ${t.task_proof}</div>` : ''}
-        ${controls ? `<div class="record-actions">${controls}</div>` : ''}</div>`;
+        ${proofBlock(t)}
+        ${controls ? `<div class="record-actions" style="flex-wrap:wrap;">${controls}</div>` : ''}</div>`;
   });
 }
 async function responderStart(id) {
@@ -963,8 +1240,12 @@ async function responderStart(id) {
 }
 async function responderDone(id) {
   const note = document.getElementById(`proofNote_${id}`)?.value.trim() || 'Field photo proof uploaded';
+  const file = document.getElementById(`proofFile_${id}`)?.files[0];
+  if (!file) { showToast('Attach a photo as proof before marking the task done.', 'error'); return; }
   try {
-    const fd = new FormData(); fd.append('proofNote', note);
+    const fd = new FormData();
+    fd.append('proofNote', note);
+    fd.append('proof', file);
     await API.request(`/reports/${id}/done`, { method: 'PATCH', body: fd });
     showToast('Proof uploaded • Awaiting admin confirmation', 'success');
     await refreshAll();

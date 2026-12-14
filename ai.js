@@ -103,20 +103,20 @@ async function screenPhoto({ buffer, mimeType, category, existingHashes }) {
 
   if (duplicate) {
     flagCount++;
-    parts.push(`⚠️ pHash duplicate (${nearest}/64 vs ${hits[0].reference_no})`);
+    parts.push(`pHash duplicate (${nearest}/64 vs ${hits[0].reference_no})`);
   } else if (phash) {
-    parts.push('✓ pHash unique');
+    parts.push('pHash unique');
   }
 
   if (ai.available) {
     if (ai.flagged) {
       flagCount++;
-      parts.push(`⚠️ ${ai.reason} — likely AI-generated`);
+      parts.push(`${ai.reason} — likely AI-generated`);
     } else {
-      parts.push(`✓ ${ai.reason} — likely real`);
+      parts.push(`${ai.reason} — likely real`);
     }
   } else {
-    parts.push(`ⓘ AI check unavailable (${ai.reason})`);
+    parts.push(`AI check unavailable (${ai.reason})`);
   }
 
   return { phash, duplicate, flagCount, summary: parts.join(' • '), ai, nearest };
