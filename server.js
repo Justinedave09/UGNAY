@@ -3,11 +3,11 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const multer = require('multer');
 const { pool } = require('./db');
 const { screenPhoto } = require('./ai');
+const authModule = require('./services/auth');
 
 const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-only-insecure-secret';
@@ -30,13 +30,6 @@ const upload = multer({
   limits: { fileSize: 5 * 1024 * 1024 }
 });
 
-function sign(user) {
-  return jwt.sign(
-    { id: user.id, role: user.role, email: user.email },
-    JWT_SECRET, { expiresIn: '7d' }
-  );
-}
-
 function auth(requiredRoles = null) {
   return async (req, res, next) => {
     const hdr = req.headers.authorization || '';
@@ -45,7 +38,7 @@ function auth(requiredRoles = null) {
     try {
       const payload = jwt.verify(token, JWT_SECRET);
       const { rows } = await pool.query(
-        'SELECT id, email, name, role, last_active_at FROM users WHERE id = $1', [payload.id]);
+        'SELECT id, email, phone, name, role, last_active_at FROM users WHERE id = $1', [payload.id]);
       if (!rows[0]) return res.status(401).json({ error: 'User no longer exists' });
       if (requiredRoles && !requiredRoles.includes(rows[0].role)) {
         return res.status(403).json({ error: 'Forbidden' });
@@ -63,42 +56,8 @@ function auth(requiredRoles = null) {
   };
 }
 
-/* ---------------- AUTH ---------------- */
-app.post('/api/auth/register', async (req, res) => {
-  const { email, password, name, role, dpaConsent, emailOptin } = req.body || {};
-  if (!email || !password || !name || !role) return res.status(400).json({ error: 'Missing fields' });
-  if (!dpaConsent) return res.status(400).json({ error: 'DPA consent is required' });
-  if (!['Resident', 'Responder', 'Admin'].includes(role)) return res.status(400).json({ error: 'Invalid role' });
-  if (password.length < 6) return res.status(400).json({ error: 'Password too short' });
-  try {
-    const hash = bcrypt.hashSync(password, 10);
-    const { rows } = await pool.query(
-      `INSERT INTO users (email, password_hash, name, role, dpa_consent, email_optin)
-       VALUES (LOWER($1), $2, $3, $4, TRUE, $5) RETURNING id`,
-      [email, hash, name, role, !!emailOptin]
-    );
-    res.json({ id: rows[0].id });
-  } catch (e) {
-    if (e.code === '23505') return res.status(409).json({ error: 'Email already registered' });
-    console.error(e); res.status(500).json({ error: 'Registration failed' });
-  }
-});
-
-app.post('/api/auth/login', async (req, res) => {
-  const { email, password } = req.body || {};
-  if (!email || !password) return res.status(400).json({ error: 'Missing credentials' });
-  const { rows } = await pool.query('SELECT * FROM users WHERE LOWER(email) = LOWER($1)', [email]);
-  const user = rows[0];
-  if (!user || !bcrypt.compareSync(password, user.password_hash)) {
-    return res.status(401).json({ error: 'Incorrect email or password' });
-  }
-  await pool.query('UPDATE users SET last_active_at = NOW() WHERE id = $1', [user.id]);
-  res.json({
-    token: sign(user),
-    user: { id: user.id, email: user.email, name: user.name, role: user.role }
-  });
-});
-
+/* ---------------- AUTH (register, login, OTP, Google, reset) ---------------- */
+app.use('/api/auth', authModule.router);
 app.get('/api/auth/me', auth(), (req, res) => res.json({ user: req.user }));
 
 /* ---------------- SERVICES ---------------- */
@@ -285,7 +244,10 @@ const REPORT_VIEW = `SELECT * FROM v_reports_full`;
 app.get('/api/reports', auth(), async (req, res) => {
   let rows;
   if (req.user.role === 'Resident') {
-    ({ rows } = await pool.query(REPORT_VIEW + ' WHERE reporter_email = $1 ORDER BY created_at DESC', [req.user.email]));
+    // Match on reporter_id: phone-only residents have no email, so the view's email column is not reliable here.
+    ({ rows } = await pool.query(
+      `SELECT v.* FROM v_reports_full v JOIN reports r ON r.id = v.id
+       WHERE r.reporter_id = $1 ORDER BY v.created_at DESC`, [req.user.id]));
   } else if (req.user.role === 'Responder') {
     ({ rows } = await pool.query(REPORT_VIEW + ' WHERE assigned_responder = $1 ORDER BY created_at DESC', [req.user.id]));
   } else {
@@ -446,7 +408,7 @@ app.delete('/api/reports/:id', auth(['Resident','Admin']), async (req, res) => {
 /* ---------------- USERS ---------------- */
 app.get('/api/users', auth(['Admin']), async (req, res) => {
   const { rows } = await pool.query(`
-    SELECT id, email, name, role, account_status, dpa_consent, email_optin,
+    SELECT id, email, phone, phone_verified, name, role, account_status, dpa_consent, email_optin,
            created_at, last_active_at
     FROM users
     ORDER BY CASE role WHEN 'Admin' THEN 1 WHEN 'Responder' THEN 2 ELSE 3 END, name`);
@@ -570,8 +532,13 @@ app.get('/api/export/reports.csv', auth(['Admin']), async (req, res) => {
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
 (async () => {
-  try { await pool.query('SELECT 1'); }
-  catch (e) { console.error('❌ Cannot reach PostgreSQL:', e.message); process.exit(1); }
+  try {
+    await pool.query('SELECT 1');
+    await authModule.ensureAuthSchema();
+  } catch (e) {
+    console.error('Cannot prepare PostgreSQL / auth schema:', e.message);
+    process.exit(1);
+  }
   app.listen(PORT, () => console.log(`Ugnay running on http://localhost:${PORT}`));
   process.on('SIGTERM', async () => { await pool.end(); process.exit(0); });
 })();

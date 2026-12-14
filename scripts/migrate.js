@@ -89,6 +89,35 @@ function describe(err) {
     `);
     console.log('  ✓ categories (custom categories + unique indexes)');
 
+    // Reports view: adds task_proof_photo so residents, admins and the responder can see the proof photo.
+    // New columns are appended at the end, which CREATE OR REPLACE VIEW allows.
+    await pool.query(`
+      CREATE OR REPLACE VIEW v_reports_full AS
+      SELECT
+        r.id, r.reference_no, r.status, r.report_type, r.address,
+        ST_Y(r.location::geometry) AS latitude,
+        ST_X(r.location::geometry) AS longitude,
+        r.description, r.ai_flag_count, r.ai_summary, r.updates_count,
+        r.created_at, r.updated_at,
+        c.name       AS category,
+        u.name       AS reporter_name,
+        u.email      AS reporter_email,
+        ru.name      AS responder_name,
+        r.assigned_responder,
+        (SELECT file_path FROM report_photos WHERE report_id = r.id AND is_primary LIMIT 1) AS photo_path,
+        t.status     AS task_status,
+        (SELECT note FROM task_proofs WHERE task_id = t.id ORDER BY uploaded_at DESC LIMIT 1) AS task_proof,
+        (SELECT file_path FROM task_proofs WHERE task_id = t.id AND file_path IS NOT NULL
+           ORDER BY uploaded_at DESC LIMIT 1) AS task_proof_photo
+      FROM reports r
+      JOIN categories c ON c.id = r.category_id
+      JOIN users u      ON u.id = r.reporter_id
+      LEFT JOIN users ru ON ru.id = r.assigned_responder
+      LEFT JOIN tasks t  ON t.report_id = r.id AND t.status <> 'RETURNED'
+      GROUP BY r.id, c.name, u.name, u.email, ru.name, t.status, t.id;
+    `);
+    console.log('  ✓ v_reports_full (responder proof photo)');
+
     console.log('\n✅ Migration complete.');
   } catch (e) {
     console.error('\n❌ Migration failed');
